@@ -41,13 +41,17 @@ Copy `.env.example` to `.env` and fill in the values. The `.env` file is never c
 
 ## Data pipeline
 
-Download SAML-D from Kaggle, place `SAML-D.csv` in `data/raw/`, then build the database:
+Download SAML-D from Kaggle, place `SAML-D.csv` in `data/raw/`, then build the database and the
+alerts:
 
 ```
 uv run python -m aml_agent.pipeline.ingest
+uv run python -m aml_agent.pipeline.alerts
 ```
 
 The design and the quality checks are described in [docs/data-pipeline.md](docs/data-pipeline.md).
+The alert definition, the chronological split and the features are described in
+[docs/alerts-and-features.md](docs/alerts-and-features.md).
 The exploration notebook opens with `uv run --group notebook jupyter lab notebooks`.
 
 ## Local model

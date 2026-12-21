@@ -30,5 +30,13 @@ class DataPaths:
         return self.root / "curated" / "labels.parquet"
 
     @property
+    def alerts(self) -> Path:
+        return self.root / "features" / "alerts.parquet"
+
+    @property
+    def alert_labels(self) -> Path:
+        return self.root / "features" / "alert_labels.parquet"
+
+    @property
     def database(self) -> Path:
         return self.root / "aml.duckdb"
