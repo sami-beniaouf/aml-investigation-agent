@@ -9,7 +9,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 @dataclass(frozen=True)
 class DataPaths:
-    """Data layers under one root directory: raw, curated and features."""
+    """Data layers under one root directory: raw, curated, features and models."""
 
     root: Path
 
@@ -36,6 +36,18 @@ class DataPaths:
     @property
     def alert_labels(self) -> Path:
         return self.root / "features" / "alert_labels.parquet"
+
+    @property
+    def alert_scores(self) -> Path:
+        return self.root / "features" / "alert_scores.parquet"
+
+    @property
+    def risk_model(self) -> Path:
+        return self.root / "models" / "risk_model.json"
+
+    @property
+    def risk_metrics(self) -> Path:
+        return self.root / "models" / "risk_metrics.json"
 
     @property
     def database(self) -> Path:

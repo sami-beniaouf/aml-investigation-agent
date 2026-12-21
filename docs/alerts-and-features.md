@@ -114,13 +114,15 @@ authors of the dataset: Mexico, Turkey, Morocco and the UAE.
 
 The test suite compares every feature with an independent computation in plain Python on random
 transactions. On the training split, the best single feature reaches a ROC AUC of 0.88, so no
-feature reveals the label by itself.
+feature reveals the label by itself. `max_sender_fan_out` and `max_receiver_fan_in` reveal it when combined with
+others, because of the way SAML-D is simulated. The risk model excludes them, as explained in the
+[model card](model-card.md#two-features-excluded-as-simulation-artefacts).
 
 ## Limitations
 
 - **Peripheral accounts.** 65 % of suspicious alerts contain a single laundering transaction. In a
   fan-in, for example, each paying account is labelled suspicious for one payment. These alerts
-  carry little evidence and limit the achievable precision and recall.
+  carry little evidence, which makes them harder to investigate.
 - **Repeated accounts.** 276 of the 1,802 suspicious accounts of the test period (15 %) are also
   suspicious in an earlier split, mainly through slow typologies. Account numbers are not
   features, but the behaviour of these accounts may be familiar to the model.

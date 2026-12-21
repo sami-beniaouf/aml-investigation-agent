@@ -54,6 +54,17 @@ The alert definition, the chronological split and the features are described in
 [docs/alerts-and-features.md](docs/alerts-and-features.md).
 The exploration notebook opens with `uv run --group notebook jupyter lab notebooks`.
 
+## Risk model
+
+```
+uv run python -m aml_agent.risk.train
+```
+
+A LightGBM model ranks the alert candidates. On the test period, it finds 94.7 % of the suspicious
+ones with 289 alerts per day, against 823 for a logistic regression. The method, the results and the
+exclusion of two features that exploit the simulator are described in the
+[model card](docs/model-card.md).
+
 ## Local model
 
 The agent runs on a local open-weight model. The candidates, Qwen4 35B served by
