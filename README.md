@@ -56,8 +56,9 @@ The exploration notebook opens with `uv run --group notebook jupyter lab noteboo
 
 ## Local model
 
-The agent runs on an open-weight model served by [Ollama](https://ollama.com). The choice of
-`qwen3.5:9b` and its measurements are documented in [docs/local-model.md](docs/local-model.md).
+The agent runs on a local open-weight model. The candidates, Qwen4 35B served by
+[llama.cpp](https://github.com/ggml-org/llama.cpp) and `qwen3.5:9b` served by
+[Ollama](https://ollama.com), are compared in [docs/local-model.md](docs/local-model.md).
 
 ## Development
 

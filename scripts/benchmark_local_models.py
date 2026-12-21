@@ -1,10 +1,13 @@
-"""Time a simulated alert investigation on local Ollama models.
+"""Time a simulated alert investigation on local models served by Ollama or llama.cpp.
 
 The scenario is a fixed, artificial fan-in case with canned tool results. It measures whether a
 model can run the tool loop and fill a report schema on the available hardware, and how long that
 takes. It does not measure investigation quality on real alerts.
 
 Usage: uv run python scripts/benchmark_local_models.py MODEL [MODEL ...] [--runs N] [--think]
+
+With --llama-server, the model is the one already loaded by a running llama.cpp server, MODEL is
+only a label, and the context size is the one the server was started with.
 """
 
 import argparse
@@ -12,9 +15,11 @@ import json
 import statistics
 import time
 import urllib.request
+from collections.abc import Callable
 
 # The IPv4 address avoids a two-second IPv6 connection timeout per request on Windows.
 OLLAMA_URL = "http://127.0.0.1:11434"
+LLAMA_SERVER_URL = "http://127.0.0.1:8080"
 MAX_TOOL_ROUNDS = 8
 ACCOUNT = 7003569253
 
@@ -142,13 +147,57 @@ TOOLS = [
 ]
 
 
-def request(path: str, payload: dict | None = None) -> dict:
+def request(path: str, payload: dict | None = None, base_url: str = OLLAMA_URL) -> dict:
     data = json.dumps(payload).encode() if payload is not None else None
     http_request = urllib.request.Request(
-        f"{OLLAMA_URL}{path}", data=data, headers={"Content-Type": "application/json"}
+        f"{base_url}{path}", data=data, headers={"Content-Type": "application/json"}
     )
-    with urllib.request.urlopen(http_request, timeout=300) as response:
+    with urllib.request.urlopen(http_request, timeout=900) as response:
         return json.load(response)
+
+
+def ollama_chat(model: str, messages: list[dict], think: bool, options: dict, **extra) -> dict:
+    """Send one chat request to Ollama and return the message with its timings."""
+    payload = {"model": model, "messages": messages, "stream": False, "think": think}
+    response = request("/api/chat", {**payload, "options": options, **extra})
+    return {
+        "message": response["message"],
+        "load_seconds": response.get("load_duration", 0) / 1e9,
+        "prompt_seconds": response.get("prompt_eval_duration", 0) / 1e9,
+        "generation_seconds": response["eval_duration"] / 1e9,
+        "generated_tokens": response["eval_count"],
+        "context_tokens": response.get("prompt_eval_count", 0) + response["eval_count"],
+    }
+
+
+def llama_server_chat(
+    model: str, messages: list[dict], think: bool, options: dict, **extra
+) -> dict:
+    """Send one chat request to a llama.cpp server and return the message with its timings."""
+    payload = {
+        "model": model,
+        "messages": messages,
+        "temperature": options["temperature"],
+        "seed": options["seed"],
+        "chat_template_kwargs": {"enable_thinking": think},
+    }
+    if "tools" in extra:
+        payload["tools"] = extra["tools"]
+    if "format" in extra:
+        payload["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": "report", "schema": extra["format"]},
+        }
+    response = request("/v1/chat/completions", payload, LLAMA_SERVER_URL)
+    timings, usage = response["timings"], response["usage"]
+    return {
+        "message": response["choices"][0]["message"],
+        "load_seconds": 0.0,
+        "prompt_seconds": timings["prompt_ms"] / 1e3,
+        "generation_seconds": timings["predicted_ms"] / 1e3,
+        "generated_tokens": usage["completion_tokens"],
+        "context_tokens": usage["total_tokens"],
+    }
 
 
 def run_tool(name: str, arguments: dict) -> tuple[dict | list, bool]:
@@ -174,7 +223,7 @@ def score_report(content: str) -> dict:
     }
 
 
-def investigate(model: str, think: bool, context: int, seed: int) -> dict:
+def investigate(chat_backend: Callable, model: str, think: bool, context: int, seed: int) -> dict:
     options = {"num_ctx": context, "temperature": 0, "seed": seed}
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -183,8 +232,7 @@ def investigate(model: str, think: bool, context: int, seed: int) -> dict:
     responses, tools_used, invalid_calls = [], set(), 0
 
     def chat(**extra) -> dict:
-        payload = {"model": model, "messages": messages, "stream": False, "think": think}
-        response = request("/api/chat", {**payload, "options": options, **extra})
+        response = chat_backend(model, messages, think, options, **extra)
         responses.append(response)
         messages.append(response["message"])
         return response["message"]
@@ -196,47 +244,54 @@ def investigate(model: str, think: bool, context: int, seed: int) -> dict:
             break
         for call in calls:
             name = call["function"]["name"]
-            result, valid = run_tool(name, call["function"]["arguments"])
+            arguments = call["function"]["arguments"]
+            if isinstance(arguments, str):
+                arguments = json.loads(arguments)
+            result, valid = run_tool(name, arguments)
             tools_used.add(name)
             invalid_calls += not valid
-            messages.append({"role": "tool", "tool_name": name, "content": json.dumps(result)})
+            message = {"role": "tool", "tool_name": name, "content": json.dumps(result)}
+            if "id" in call:
+                message["tool_call_id"] = call["id"]
+            messages.append(message)
     messages.append({"role": "user", "content": REPORT_PROMPT})
     report = chat(format=REPORT_SCHEMA)
     seconds = time.perf_counter() - start
 
-    def phase_seconds(name: str) -> float:
-        return sum(r.get(f"{name}_duration", 0) for r in responses) / 1e9
+    def total(name: str) -> float:
+        return sum(r[name] for r in responses)
 
-    generated = sum(r["eval_count"] for r in responses)
     return {
         "seconds": seconds,
-        "load_seconds": phase_seconds("load"),
-        "prompt_seconds": phase_seconds("prompt_eval"),
-        "generation_seconds": phase_seconds("eval"),
-        "tokens_per_second": generated / phase_seconds("eval"),
-        "generated_tokens": generated,
-        "peak_context": max(r.get("prompt_eval_count", 0) + r["eval_count"] for r in responses),
+        "load_seconds": total("load_seconds"),
+        "prompt_seconds": total("prompt_seconds"),
+        "generation_seconds": total("generation_seconds"),
+        "tokens_per_second": total("generated_tokens") / total("generation_seconds"),
+        "generated_tokens": total("generated_tokens"),
+        "peak_context": max(r["context_tokens"] for r in responses),
         "tools_used": len(tools_used),
         "invalid_calls": invalid_calls,
         **score_report(report["content"]),
     }
 
 
-def benchmark(model: str, runs: int, think: bool, context: int) -> None:
-    request("/api/generate", {"model": model, "options": {"num_ctx": context}})
-    loaded = next(m for m in request("/api/ps")["models"] if m["name"] == model)
-    size, gpu_size = loaded["size"], loaded["size_vram"]
+def benchmark(chat_backend: Callable, model: str, runs: int, think: bool, context: int) -> None:
     print(f"\n{model} think={think} context={context}")
-    print(f"  memory {size / 1e9:.1f} GB, {gpu_size / size:.0%} on GPU")
-    investigate(model, think, context, seed=0)  # warm-up, not reported
-    results = [investigate(model, think, context, seed) for seed in range(runs)]
+    if chat_backend is ollama_chat:
+        request("/api/generate", {"model": model, "options": {"num_ctx": context}})
+        loaded = next(m for m in request("/api/ps")["models"] if m["name"] == model)
+        size, gpu_size = loaded["size"], loaded["size_vram"]
+        print(f"  memory {size / 1e9:.1f} GB, {gpu_size / size:.0%} on GPU")
+    investigate(chat_backend, model, think, context, seed=0)  # warm-up, not reported
+    results = [investigate(chat_backend, model, think, context, seed) for seed in range(runs)]
     for result in results:
         print(
             "  "
             + json.dumps({k: round(v, 1) if isinstance(v, float) else v for k, v in result.items()})
         )
     print(f"  median duration {statistics.median(r['seconds'] for r in results):.1f} s")
-    request("/api/generate", {"model": model, "keep_alive": 0})
+    if chat_backend is ollama_chat:
+        request("/api/generate", {"model": model, "keep_alive": 0})
 
 
 def main() -> None:
@@ -245,9 +300,17 @@ def main() -> None:
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--context", type=int, default=16_384)
     parser.add_argument("--think", action="store_true", help="enable the model's reasoning mode")
+    parser.add_argument(
+        "--llama-server", action="store_true", help="use a running llama.cpp server, not Ollama"
+    )
     args = parser.parse_args()
+    chat_backend = llama_server_chat if args.llama_server else ollama_chat
+    context = args.context
+    if args.llama_server:
+        settings = request("/props", base_url=LLAMA_SERVER_URL)["default_generation_settings"]
+        context = settings["n_ctx"]
     for model in args.models:
-        benchmark(model, args.runs, args.think, args.context)
+        benchmark(chat_backend, model, args.runs, args.think, context)
 
 
 if __name__ == "__main__":
