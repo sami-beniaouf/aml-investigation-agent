@@ -20,6 +20,10 @@ The project uses synthetic, labelled transaction datasets. No real personal or b
 involved. Results measure behaviour on synthetic data and do not establish performance on real
 bank data.
 
+The main dataset is [SAML-D](https://www.kaggle.com/datasets/berkanoztas/synthetic-transaction-monitoring-dataset-aml)
+by Berkan Oztas, licensed under CC BY-NC-SA 4.0. Licence terms and citation are recorded in
+[docs/data-licence.md](docs/data-licence.md).
+
 ## Repository layout
 
 | Path | Content |
@@ -33,3 +37,16 @@ bank data.
 ## Configuration
 
 Copy `.env.example` to `.env` and fill in the values. The `.env` file is never committed.
+
+## Development
+
+Dependencies are managed with [uv](https://docs.astral.sh/uv/) and pinned in `uv.lock`.
+
+```
+uv sync
+uv run ruff check
+uv run ruff format --check
+uv run pytest
+```
+
+Continuous integration runs the same checks on Python 3.11 and 3.13.

@@ -224,3 +224,8 @@ data/*
 !data/.gitkeep
 *.csv
 *.parquet
+
+# Local agent files
+CLAUDE.md
+.claude/
+.handoff/
