@@ -32,11 +32,17 @@ by Berkan Oztas, licensed under CC BY-NC-SA 4.0. Licence terms and citation are 
 | `notebooks/` | Data exploration |
 | `tests/` | Unit tests |
 | `docs/` | Architecture decisions and evaluation results |
+| `scripts/` | Benchmark utilities |
 | `data/` | Local datasets (not versioned) |
 
 ## Configuration
 
 Copy `.env.example` to `.env` and fill in the values. The `.env` file is never committed.
+
+## Local model
+
+The agent runs on an open-weight model served by [Ollama](https://ollama.com). The choice of
+`qwen3.5:9b` and its measurements are documented in [docs/local-model.md](docs/local-model.md).
 
 ## Development
 
