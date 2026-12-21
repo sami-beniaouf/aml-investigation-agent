@@ -39,6 +39,17 @@ by Berkan Oztas, licensed under CC BY-NC-SA 4.0. Licence terms and citation are 
 
 Copy `.env.example` to `.env` and fill in the values. The `.env` file is never committed.
 
+## Data pipeline
+
+Download SAML-D from Kaggle, place `SAML-D.csv` in `data/raw/`, then build the database:
+
+```
+uv run python -m aml_agent.pipeline.ingest
+```
+
+The design and the quality checks are described in [docs/data-pipeline.md](docs/data-pipeline.md).
+The exploration notebook opens with `uv run --group notebook jupyter lab notebooks`.
+
 ## Local model
 
 The agent runs on an open-weight model served by [Ollama](https://ollama.com). The choice of
