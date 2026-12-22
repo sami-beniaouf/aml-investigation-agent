@@ -227,5 +227,6 @@ data/*
 
 # Local agent files
 CLAUDE.md
+AGENTS.md
 .claude/
 .handoff/

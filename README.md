@@ -32,7 +32,7 @@ by Berkan Oztas, licensed under CC BY-NC-SA 4.0. Licence terms and citation are 
 | `notebooks/` | Data exploration |
 | `tests/` | Unit tests |
 | `docs/` | Architecture decisions and evaluation results |
-| `scripts/` | Benchmark utilities |
+| `scripts/` | Benchmark and measurement utilities |
 | `data/` | Local datasets (not versioned) |
 
 ## Configuration
@@ -64,6 +64,20 @@ A LightGBM model ranks the alert candidates. On the test period, it finds 94.7 %
 ones with 289 alerts per day, against 823 for a logistic regression. The method, the results and the
 exclusion of two features that exploit the simulator are described in the
 [model card](docs/model-card.md).
+
+## Investigation tools
+
+Five read-only tools give the agent the risk score explanation, the account profile, the
+transactions, the counterparties up to two hops and the known laundering patterns. An MCP server
+exposes them:
+
+```
+uv run python -m aml_agent.tools.server
+```
+
+The tools never read a label or a transaction booked after the alert window. Their guarantees and the
+measured results of the pattern detectors are described in
+[docs/investigation-tools.md](docs/investigation-tools.md).
 
 ## Local model
 
